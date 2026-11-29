@@ -8,6 +8,7 @@ on:
 jobs:
   build:
     strategy:
+      fail-fast: false
       matrix:
         config:
         - name: Release
@@ -35,13 +36,33 @@ jobs:
         cache: gradle
 
     - name: Generate keystore file
-      run: echo ${{secrets.KEYSTORE_FILE}} | base64 -d > ~/release.keystore
+      if: ${{ matrix.config.lower == 'release' }}
+      env:
+        KEYSTORE_FILE: ${{ secrets.KEYSTORE_FILE }}
+        KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      run: |
+        set -euo pipefail
+        if [ -z "$KEYSTORE_FILE" ]; then
+          echo "::error::KEYSTORE_FILE secret is empty or missing"
+          exit 1
+        fi
+        # quote the secret so newlines survive, and fail if decoding fails
+        printf '%s' "$KEYSTORE_FILE" | base64 --decode > "$HOME/release.keystore"
+        if ! keytool -list -keystore "$HOME/release.keystore" -storepass "$KEYSTORE_PASSWORD" > /dev/null; then
+          echo "::error::KEYSTORE_FILE is not a valid keystore (or KEYSTORE_PASSWORD is wrong). Re-create the secret with: base64 -w0 release.keystore"
+          exit 1
+        fi
 
     - name: Fix gradle permissions
       run: chmod +x ./gradlew
 
-    - name: Build project (standard)
-      if: ${{ matrix.config.flavor == 'standard' }}
+    # debug builds don't need the release key; they are signed with the default debug key
+    - name: Build project (standard, debug)
+      if: ${{ matrix.config.flavor == 'standard' && matrix.config.lower == 'debug' }}
+      run: ./gradlew app:assembleStandard${{ matrix.config.name }}
+
+    - name: Build project (standard, release)
+      if: ${{ matrix.config.flavor == 'standard' && matrix.config.lower == 'release' }}
       run: |
         ./gradlew app:assembleStandard${{ matrix.config.name }} \
           -Pandroid.injected.signing.store.file="$HOME/release.keystore" \
