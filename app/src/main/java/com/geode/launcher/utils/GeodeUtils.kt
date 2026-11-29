@@ -220,11 +220,7 @@ object GeodeUtils {
             val relativePath = pathFile.relativeTo(baseDirectory)
             val uri = DocumentsContract.buildDocumentUri(
                 "com.android.externalstorage.documents",
-                if (BuildConfig.GOOGLE_PLAY_BUILD) {
-                    "primary:Android/data/${context.packageName}/$relativePath"
-                } else {
-                    "primary:Android/media/${context.packageName}/$relativePath"
-                }
+                "primary:Android/data/${context.packageName}/$relativePath"
             )
 
             Intent(Intent.ACTION_VIEW).apply {
